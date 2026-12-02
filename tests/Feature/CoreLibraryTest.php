@@ -90,7 +90,7 @@ it('saves and loads meeting events round trip', function () {
         ->and(Events::eventTime($loadedUpcoming[0]))->toBe('19:00')
         ->and($loadedPast[0]['evaluation'])->toBe('Dobré')
         ->and(Events::loadUpcomingEvents('2027-01-01'))->toHaveCount(1)
-        ->and(Events::renderUpcomingEventsTable($loadedUpcoming))->toContain('Ples');
+        ->and(view('minutes._event-blocks', ['events' => $loadedUpcoming, 'summaryField' => 'notes', 'empty' => ''])->render())->toContain('Ples');
 
     // odebrání chystané akce ji smaže
     Events::saveMeetingEvents($meetingId, [], $past, [$loadedUpcoming[0]['id']]);
@@ -122,7 +122,7 @@ it('parses, saves and loads trips', function () {
         ->and($loaded[0]['destination'])->toBe('Chata')
         ->and($loaded[0]['group_label'])->toBe('Orli')
         ->and($loaded[0]['unit_id'])->toBe($unit)
-        ->and(Trips::renderTripTables($loaded))->toContain('Oddíl A')->toContain('Chata');
+        ->and(view('minutes._trip-tables', ['trips' => $loaded])->render())->toContain('Oddíl A')->toContain('Chata');
 });
 
 it('renders a PDF response', function () {

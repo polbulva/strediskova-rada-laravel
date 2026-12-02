@@ -1,10 +1,8 @@
 @php
     use App\Support\Access;
+    use App\Support\Lookups;
     use App\Support\Events;
     use App\Support\Format;
-    use App\Support\Minutes;
-    use App\Support\Schedule;
-    use App\Support\Trips;
 
     $firstHost = static function (array $list, string $type): ?int {
         foreach (array_values($list) as $index => $item) {
@@ -22,10 +20,20 @@
 
     $ttSeason = Format::season($values['meeting_date'] ?: date('Y-m-d'));
     $canEditSchedule = Access::canCurrent('schedule_edit');
-    $timetableHtml = Schedule::renderSeasonTimetables($ttSeason, false, $canEditSchedule);
-    $pastHtml = Events::renderPastEventsEditor($pastEvents);
-    $upcomingHtml = Events::renderUpcomingEventsEditor($upcomingEvents, $loadedEventIds, Events::loadPickableEvents($values['meeting_date'] ?: date('Y-m-d'), array_column($upcomingEvents, 'id')));
-    $tripContext = ['trips' => $trips, 'units' => $tripUnits, 'groups' => $tripGroups];
+    $pickableEvents = Events::loadPickableEvents($values['meeting_date'] ?: date('Y-m-d'), array_column($upcomingEvents, 'id'));
+    $hostOf = static fn (int $index): ?string => match ($index) {
+        $tripHost => 'trips',
+        $timetableHost => 'timetable',
+        $pastHost => 'past',
+        $upcomingHost => 'upcoming',
+        default => null,
+    };
+    try {
+        $dialogLookups = $canEditSchedule ? ['clubrooms' => Lookups::load('clubroom'), 'categories' => Lookups::load('category')] : null;
+    } catch (Throwable) {
+        $dialogLookups = null;
+    }
+    $councilNames = \App\Support\Members::councilNames();
 @endphp
 <section class="card form-card">
     <h2>{{ $editId ? 'Úprava zápisu' : 'Nový zápis' }}</h2>
@@ -73,6 +81,11 @@
                     <input type="time" name="time_to" value="{{ $values['time_to'] }}">
                 </label>
             </div>
+            @if ($councilNames)
+                <div class="wide">
+                    <button class="button secondary small" type="button" data-attendance-open>{!! icon('groups') !!} Vybrat účast členů rady</button>
+                </div>
+            @endif
             <label class="wide">Přítomni
                 <textarea name="attendees" rows="2">{{ $values['attendees'] }}</textarea>
             </label>
@@ -82,12 +95,15 @@
             <label>Omluveni
                 <textarea name="absentees" rows="2">{{ $values['absentees'] }}</textarea>
             </label>
+            @if ($councilNames)
+                <p class="wide quorum" data-quorum aria-live="polite"></p>
+            @endif
         </div>
 
         <h3>Osnova a poznámky</h3>
         <div id="items" data-name="items">
             @foreach (array_values($items) as $index => $item)
-                {!! Minutes::renderItemRow((string) $index, $item, $index === $tripHost ? $tripContext : null, $index === $timetableHost ? $timetableHtml : null, $index === $pastHost ? $pastHtml : ($index === $upcomingHost ? $upcomingHtml : '')) !!}
+                @include('minutes._item-row', ['index' => (string) $index, 'item' => $item, 'host' => $hostOf($index)])
             @endforeach
         </div>
         <button class="button secondary" type="button" data-add="items">+ Přidat bod</button>
@@ -95,25 +111,25 @@
         @if ($timetableHost === null)
             <details class="form-timetable" open>
                 <summary>Rozpis schůzek družin{{ $canEditSchedule ? '' : ' (pro nahlédnutí)' }}</summary>
-                {!! $timetableHtml !!}
+                @include('schedule._season', ['season' => $ttSeason, 'forPdf' => false, 'editable' => $canEditSchedule])
             </details>
         @endif
         @if ($tripHost === null)
             <h3>Výpravy</h3>
-            {!! Trips::renderTripsEditor($trips, $tripUnits, $tripGroups) !!}
+            @include('minutes._trips-editor', ['units' => $tripUnits, 'groups' => $tripGroups])
         @endif
         @if ($pastHost === null)
             <h3>Proběhlé akce – vyhodnocení</h3>
-            {!! $pastHtml !!}
+            @include('minutes._past-events-editor')
         @endif
         @if ($upcomingHost === null)
             <h3>Nejbližší chystané akce</h3>
-            {!! $upcomingHtml !!}
+            @include('minutes._upcoming-events-editor')
         @endif
         <h3>Usnesení</h3>
         <div id="resolutions" data-name="resolutions">
             @foreach (array_values($resolutions) as $index => $resolution)
-                {!! Minutes::renderResolutionRow((string) $index, $resolution) !!}
+                @include('minutes._resolution-row', ['index' => (string) $index, 'resolution' => $resolution])
             @endforeach
         </div>
         <button class="button secondary" type="button" data-add="resolutions">+ Přidat usnesení</button>
@@ -153,17 +169,39 @@
     </form>
 
     @if ($canEditSchedule)
-        @php
-            try {
-                echo Schedule::renderScheduleDialog($ttSeason, Schedule::loadLookups('clubroom'), Schedule::loadLookups('category'), $tripGroups);
-            } catch (Throwable) {
-            }
-        @endphp
+        @if ($dialogLookups)
+            @include('schedule._dialog', ['season' => $ttSeason, 'clubrooms' => $dialogLookups['clubrooms'], 'categories' => $dialogLookups['categories'], 'groups' => $tripGroups])
+        @endif
         @includeIf('schedule._script', ['season' => $ttSeason, 'editable' => true, 'ajax' => true])
     @endif
-    <template id="items-template">{!! Minutes::renderItemRow('__INDEX__', ['level' => 1]) !!}</template>
-    <template id="trips-template">{!! Trips::renderTripRow('__INDEX__', [], $tripUnits, $tripGroups) !!}</template>
-    <template id="past-template">{!! Events::renderPastEventRow('__INDEX__', []) !!}</template>
-    <template id="events-template">{!! Events::renderEventRow('__INDEX__', []) !!}</template>
-    <template id="resolutions-template">{!! Minutes::renderResolutionRow('__INDEX__', []) !!}</template>
+    @if ($councilNames)
+        <dialog id="attendance-dialog">
+            <div class="attendance-box">
+                <h3>Účast členů rady</h3>
+                <table class="attendance-table">
+                    <thead><tr><th>Člen</th><th>Přítomen</th><th>Online</th><th>Omluven</th><th>—</th></tr></thead>
+                    <tbody>
+                        @foreach ($councilNames as $memberIndex => $memberName)
+                            <tr data-member="{{ $memberName }}">
+                                <td>{{ $memberName }}</td>
+                                @foreach (['attendees' => 'Přítomen', 'online_attendees' => 'Online', 'absentees' => 'Omluven', '' => 'Nezadáno'] as $target => $targetLabel)
+                                    <td><input type="radio" name="att{{ $memberIndex }}" value="{{ $target }}" aria-label="{{ $memberName.': '.$targetLabel }}" @checked($target === '')></td>
+                                @endforeach
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+                <p class="quorum" data-quorum-dialog aria-live="polite"></p>
+                <div class="actions">
+                    <button class="button" type="button" data-attendance-apply>{!! icon('check') !!} Použít</button>
+                    <button class="button secondary" type="button" data-attendance-close>Zrušit</button>
+                </div>
+            </div>
+        </dialog>
+    @endif
+    <template id="items-template">@include('minutes._item-row', ['index' => '__INDEX__', 'item' => ['level' => 1], 'host' => null])</template>
+    <template id="trips-template">@include('minutes._trip-row', ['index' => '__INDEX__', 'trip' => [], 'units' => $tripUnits, 'groups' => $tripGroups])</template>
+    <template id="past-template">@include('minutes._past-event-row', ['index' => '__INDEX__', 'event' => []])</template>
+    <template id="events-template">@include('minutes._event-row', ['index' => '__INDEX__', 'event' => []])</template>
+    <template id="resolutions-template">@include('minutes._resolution-row', ['index' => '__INDEX__', 'resolution' => []])</template>
 </section>

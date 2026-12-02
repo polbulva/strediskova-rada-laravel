@@ -22,7 +22,7 @@ class PlanController extends Controller
     public function index(Request $request): View
     {
         $canEdit = Access::canCurrent('plan_edit');
-        $season = $this->season($request);
+        $season = Format::seasonOrCurrent($request->input('season'));
         $databaseError = '';
         $events = $breaks = $seasons = [];
         $formEvent = $request->session()->get('plan_form');
@@ -66,7 +66,7 @@ class PlanController extends Controller
         $year = (string) $request->query('year', '');
         if (preg_match('~^20\d{2}$~', $year)) {
             $season = $year;
-        } elseif (! Plan::isValidSeason($season)) {
+        } elseif (! Format::isValidSeason($season)) {
             $season = Format::season(date('Y-m-d'));
         }
 
@@ -116,11 +116,11 @@ class PlanController extends Controller
 
     public function sync(Request $request): RedirectResponse
     {
-        $season = $this->season($request);
+        $season = Format::seasonOrCurrent($request->input('season'));
         try {
             $messages = [];
             if (Calendar::planGoogleConfigured()) {
-                [$rangeFrom, $rangeTo] = Plan::seasonRange($season);
+                [$rangeFrom, $rangeTo] = Format::seasonRange($season);
                 $removedLocal = Calendar::dedupePlanEvents(Plan::loadPlanEvents($season));
                 $sent = Calendar::pushPlanToGoogle(Plan::loadPlanEvents($season), $rangeFrom, $rangeTo);
                 $messages[] = 'do kalendáře „'.$sent['name'].'“ odesláno '.$sent['created'].' nových a '.$sent['updated'].' aktualizovaných akcí'
@@ -180,7 +180,7 @@ class PlanController extends Controller
         Plan::savePlanEvent($formEvent);
 
         return redirect()->route('plan.index', ['season' => Format::season($formEvent['event_date'])])
-            ->with('flash', ['message' => 'Akce byla uložena.', 'type' => 'success']);
+            ->withFlash('Akce byla uložena.');
     }
 
     private function deleteEvent(int $id): void
@@ -194,22 +194,15 @@ class PlanController extends Controller
         DB::table('events')->where('id', $id)->delete();
     }
 
-    private function season(Request $request): string
-    {
-        $season = (string) $request->input('season', '');
-
-        return Plan::isValidSeason($season) ? $season : Format::season(date('Y-m-d'));
-    }
-
     private function done(Request $request, string $message): RedirectResponse
     {
-        return redirect()->route('plan.index', ['season' => $this->season($request)])
-            ->with('flash', ['message' => $message, 'type' => 'success']);
+        return redirect()->route('plan.index', ['season' => Format::seasonOrCurrent($request->input('season'))])
+            ->withFlash($message);
     }
 
     private function fail(Request $request, string $message): RedirectResponse
     {
-        return redirect()->route('plan.index', ['season' => $this->season($request)])
+        return redirect()->route('plan.index', ['season' => Format::seasonOrCurrent($request->input('season'))])
             ->with('plan_errors', [$message]);
     }
 }

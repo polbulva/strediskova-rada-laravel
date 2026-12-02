@@ -30,6 +30,12 @@ class Skautis
         );
     }
 
+    /** Nahradí klienta skautISu (v testech); null vrátí výchozího. */
+    public static function useClient(?SkautisClient $client): void
+    {
+        self::$client = $client;
+    }
+
     /** Registrační číslo jednotky ze skautISu (např. „722.10“); při chybě prázdný řetězec. */
     public static function unitRegistration(int $unitId, string $token): string
     {
@@ -64,7 +70,7 @@ class Skautis
             throw new RuntimeException('Skautis nevrátil údaje o uživateli.');
         }
 
-        $roles = $client->call('UserManagement', 'UserRoleAll', ['ID_User' => $user->ID ?? null, 'ActiveOnly' => true], $token);
+        $roles = $client->call('UserManagement', 'UserRoleAll', ['ID_User' => $user->ID ?? null, 'IsActive' => true], $token);
         $roles = is_array($roles) ? $roles : [];
 
         $selected = null;
@@ -102,7 +108,7 @@ class Skautis
             $probe = [
                 'type' => 'skautis',
                 'username' => (string) ($user->UserName ?? ''),
-                'role_key' => (string) ($role->Role ?? $role->ID_Role ?? ''),
+                'role_key' => (string) ($role->ID_Role ?? $role->Role ?? ''),
                 'role_name' => (string) ($role->DisplayName ?? $role->Role ?? ''),
                 'unit_name' => (string) ($role->Unit ?? ''),
             ];
@@ -122,7 +128,7 @@ class Skautis
         $available = [];
         foreach ($candidates as [$role, $registration]) {
             $available[] = [
-                'role_key' => (string) ($role->Role ?? $role->ID_Role ?? ''),
+                'role_key' => (string) ($role->ID_Role ?? $role->Role ?? ''),
                 'role_name' => (string) ($role->DisplayName ?? $role->Role ?? ''),
                 'unit_id' => (int) ($role->ID_Unit ?? 0) ?: null,
                 'unit_name' => (string) ($role->Unit ?? ''),
@@ -140,7 +146,7 @@ class Skautis
         return [
             'username' => $username,
             'name' => $person !== '' ? $person : $username,
-            'role_key' => $selected ? (string) ($selected->Role ?? $selected->ID_Role ?? '') : '',
+            'role_key' => $selected ? (string) ($selected->ID_Role ?? $selected->Role ?? '') : '',
             'role_name' => $selected ? (string) ($selected->DisplayName ?? $selected->Role ?? '') : '',
             'unit_id' => $login['unit_id'] ?? ($selected->ID_Unit ?? null),
             'unit_name' => $selected ? (string) ($selected->Unit ?? '') : '',

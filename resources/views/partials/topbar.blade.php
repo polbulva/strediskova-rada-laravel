@@ -15,7 +15,7 @@
             <span class="who">
                 <strong>{{ $user['name'] }}</strong>
                 @php($userRoles = (array) ($user['roles'] ?? []))
-                @if (count($userRoles) > 1)
+                @if (count($userRoles) >= 1)
                     <form class="role-switch" method="post" action="{{ route('role.switch') }}">
                         @csrf
                         <select name="role" aria-label="Role" title="Zobrazit aplikaci pod rolí" onchange="this.form.submit()">

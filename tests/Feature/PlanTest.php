@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Access;
+use App\Support\Format;
 use App\Support\Plan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -26,10 +27,10 @@ it('computes Czech holidays including Easter for 2027', function (): void {
 });
 
 it('returns season and calendar year ranges', function (): void {
-    expect(Plan::seasonRange('2026/2027'))->toBe(['2026-09-01', '2027-08-31'])
-        ->and(Plan::seasonRange('2027'))->toBe(['2027-01-01', '2027-12-31'])
-        ->and(Plan::isValidSeason('2026/2027'))->toBeTrue()
-        ->and(Plan::isValidSeason('2026/2028'))->toBeFalse();
+    expect(Format::seasonRange('2026/2027'))->toBe(['2026-09-01', '2027-08-31'])
+        ->and(Format::seasonRange('2027'))->toBe(['2027-01-01', '2027-12-31'])
+        ->and(Format::isValidSeason('2026/2027'))->toBeTrue()
+        ->and(Format::isValidSeason('2026/2028'))->toBeFalse();
 });
 
 it('builds a monthly timeline of events, holidays and breaks', function (): void {

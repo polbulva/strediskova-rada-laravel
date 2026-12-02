@@ -7,8 +7,8 @@ use App\Services\Pdf;
 use App\Support\Access;
 use App\Support\Events;
 use App\Support\Format;
+use App\Support\Lookups;
 use App\Support\Minutes;
-use App\Support\Schedule;
 use App\Support\Trips;
 use DateTimeImmutable;
 use Illuminate\Contracts\View\View;
@@ -286,7 +286,7 @@ class MinutesController extends Controller
     private function lookups(): array
     {
         try {
-            return ['tripUnits' => Schedule::loadLookups('unit'), 'tripGroups' => Schedule::loadLookups('group')];
+            return ['tripUnits' => Lookups::load('unit'), 'tripGroups' => Lookups::load('group')];
         } catch (Throwable) {
             return ['tripUnits' => [], 'tripGroups' => []];
         }

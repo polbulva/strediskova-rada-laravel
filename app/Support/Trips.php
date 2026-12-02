@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Výpravy zápisu: řádky z formuláře (oddíl, kdy, družina, kam, vedoucí).
@@ -58,73 +59,27 @@ class Trips
             DB::table('meeting_trips')->insert([
                 'meeting_id' => $meetingId,
                 'position' => $position,
-                'unit_id' => self::lookupIdOrNull('unit', $trip['unit_id'] ?? ''),
+                'unit_id' => Lookups::idOrNull('unit', $trip['unit_id'] ?? ''),
                 'date_text' => $trip['date_text'],
-                'group_id' => self::lookupIdOrNull('group', $trip['group_id'] ?? ''),
+                'group_id' => Lookups::idOrNull('group', $trip['group_id'] ?? ''),
                 'destination' => $trip['destination'],
                 'leader' => $trip['leader'],
             ]);
         }
     }
 
-    private static function lookupIdOrNull(string $type, mixed $value): ?int
-    {
-        if (! ctype_digit((string) $value)) {
-            return null;
-        }
-
-        return DB::table('lookups')->where('id', (int) $value)->where('type', $type)->exists() ? (int) $value : null;
-    }
-
     /**
-     * @return array<int, array<string, mixed>>
+     * Výpravy rozdělené po oddílech pro tabulky v zápisu: každý oddíl z číselníku (i bez výprav)
+     * a navíc „Bez oddílu“ pro výpravy, jejichž oddíl v číselníku není.
+     *
+     * @param  array<int, array<string, mixed>>  $trips
+     * @return array<int, array{label: string, trips: array<int, array<string, mixed>>}>
      */
-    private static function loadLookups(string $type): array
-    {
-        return DB::table('lookups')->where('type', $type)->orderBy('position')->orderBy('id')
-            ->get(['id', 'label', 'parent_id'])->map(fn ($row) => (array) $row)->all();
-    }
-
-    public static function renderTripRow(string $index, array $trip, array $units, array $groups): string
-    {
-        $v = static fn (string $key): string => e((string) ($trip[$key] ?? ''));
-        $options = static function (array $rows, mixed $selected, bool $withParent = false) use ($units): string {
-            $html = '<option value="">–</option>';
-            foreach ($rows as $row) {
-                $parent = '';
-                if ($withParent && $row['parent_id']) {
-                    foreach ($units as $unit) {
-                        if ((int) $unit['id'] === (int) $row['parent_id']) {
-                            $parent = ' ('.$unit['label'].')';
-                        }
-                    }
-                }
-                $html .= '<option value="'.(int) $row['id'].'"'.($withParent ? ' data-unit="'.(int) $row['parent_id'].'"' : '').((string) $selected === (string) $row['id'] ? ' selected' : '').'>'
-                    .e($row['label'].$parent).'</option>';
-            }
-
-            return $html;
-        };
-        $name = static fn (string $field): string => 'name="trips['.e($index).']['.$field.']" data-field="'.$field.'"';
-
-        return '<div class="event-row trip-row">'
-            .'<div class="event-grid">'
-            .'<label>Oddíl <select '.$name('unit_id').'>'.$options($units, $trip['unit_id'] ?? '').'</select></label>'
-            .'<label>Kdy <input type="text" '.$name('date_text').' maxlength="100" value="'.$v('date_text').'" placeholder="např. 14.–16. 11."></label>'
-            .'<label>Družina <select '.$name('group_id').'>'.$options($groups, $trip['group_id'] ?? '', true).'</select></label>'
-            .'<label>Kam <input type="text" '.$name('destination').' maxlength="255" value="'.$v('destination').'"></label>'
-            .'<label>Kdo vede <input type="text" '.$name('leader').' maxlength="255" value="'.$v('leader').'"></label>'
-            .'</div>'
-            .'<button type="button" class="event-remove" data-action="remove" title="Odebrat výpravu">'.icon('close').'</button>'
-            .'</div>';
-    }
-
-    /** Jedna tabulka za každý oddíl. */
-    public static function renderTripTables(array $trips): string
+    public static function tablesByUnit(array $trips): array
     {
         try {
-            $units = self::loadLookups('unit');
-        } catch (\Throwable) {
+            $units = Lookups::load('unit');
+        } catch (Throwable) {
             $units = [];
         }
 
@@ -134,40 +89,29 @@ class Trips
         }
         $sections = [];
         foreach ($units as $unit) {
-            $sections[(int) $unit['id']] = $unit['label'];
+            $sections[(int) $unit['id']] = ['label' => $unit['label'], 'trips' => $byUnit[(int) $unit['id']] ?? []];
         }
-        foreach (array_keys($byUnit) as $unitId) {
-            if (! isset($sections[$unitId])) {
-                $sections[$unitId] = 'Bez oddílu';
-            }
+        foreach ($byUnit as $unitId => $unitTrips) {
+            $sections[$unitId] ??= ['label' => 'Bez oddílu', 'trips' => $unitTrips];
         }
 
-        $html = '';
-        foreach ($sections as $unitId => $label) {
-            $html .= '<table class="doc-table"><caption>'.e($label).'</caption>'
-                .'<thead><tr><th>Kdy</th><th>Družina</th><th>Kam</th><th>Kdo vede</th></tr></thead><tbody>';
-            foreach ($byUnit[$unitId] ?? [] as $trip) {
-                $html .= '<tr><td>'.e($trip['date_text']).'</td><td>'.e((string) ($trip['group_label'] ?? ''))
-                    .'</td><td>'.e($trip['destination']).'</td><td>'.e($trip['leader']).'</td></tr>';
-            }
-            if (empty($byUnit[$unitId])) {
-                $html .= '<tr><td colspan="4" class="muted">Žádné výpravy.</td></tr>';
-            }
-            $html .= '</tbody></table>';
-        }
-
-        return $html;
+        return $sections;
     }
 
-    public static function renderTripsEditor(array $trips, array $units, array $groups): string
+    /**
+     * Název družiny v nabídce výprav doplněný o její oddíl, např. „Šípy (Oddíl Vlci)“.
+     *
+     * @param  array<string, mixed>  $group
+     * @param  array<int, array<string, mixed>>  $units
+     */
+    public static function groupOptionLabel(array $group, array $units): string
     {
-        $rows = '';
-        foreach (array_values($trips) as $index => $trip) {
-            $rows .= self::renderTripRow((string) $index, $trip, $units, $groups);
+        foreach ($units as $unit) {
+            if ($group['parent_id'] && (int) $unit['id'] === (int) $group['parent_id']) {
+                return $group['label'].' ('.$unit['label'].')';
+            }
         }
 
-        return '<div class="trips-editor"><p class="muted">Oddíly a družiny se spravují v Administraci → Číselníky.</p>'
-            .'<div id="trips" data-name="trips">'.$rows.'</div>'
-            .'<button class="button secondary" type="button" data-add="trips">+ Přidat výpravu</button></div>';
+        return $group['label'];
     }
 }

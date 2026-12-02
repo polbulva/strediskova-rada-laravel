@@ -21,6 +21,7 @@
         <a href="{{ route('admin.index', ['tab' => 'permissions']) }}"@class(['active' => $tab === 'permissions'])>Oprávnění</a>
         <a href="{{ route('admin.index', ['tab' => 'lookups']) }}"@class(['active' => $tab === 'lookups'])>Číselníky</a>
         <a href="{{ route('admin.index', ['tab' => 'agenda']) }}"@class(['active' => $tab === 'agenda'])>Osnova zápisu</a>
+        <a href="{{ route('admin.index', ['tab' => 'members']) }}"@class(['active' => $tab === 'members'])>Členové rady</a>
         <a href="{{ route('admin.index', ['tab' => 'connections']) }}"@class(['active' => $tab === 'connections'])>Připojení</a>
     </nav>
 

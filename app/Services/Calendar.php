@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Format;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
@@ -91,19 +92,6 @@ class Calendar
     }
 
     /**
-     * @return array{0: string, 1: string}
-     */
-    private static function seasonRange(string $season): array
-    {
-        $start = (int) substr($season, 0, 4);
-        if (strlen($season) === 4) {
-            return [$start.'-01-01', $start.'-12-31'];
-        }
-
-        return [$start.'-09-01', ($start + 1).'-08-31'];
-    }
-
-    /**
      * Načte akce roku z kalendáře plánu akcí (iCal) do tabulky events. Existující akce (podle UID) se aktualizují
      * jen v názvu, termínu, čase a konci; garant a shrnutí zůstávají. Akce smazané v kalendáři se v plánu nemažou.
      *
@@ -115,7 +103,7 @@ class Calendar
         if ($url === '') {
             throw new RuntimeException('Kalendář plánu akcí není v administraci nastaven.');
         }
-        [$from, $to] = self::seasonRange($season);
+        [$from, $to] = Format::seasonRange($season);
         $zone = self::calendarTimezone();
         $items = self::parseIcs(self::calendarHttpGet($url), new DateTimeImmutable($from.' 00:00:00', $zone), new DateTimeImmutable($to.' 23:59:59', $zone));
 

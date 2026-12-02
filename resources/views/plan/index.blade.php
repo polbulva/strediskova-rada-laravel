@@ -1,7 +1,6 @@
 @use('App\Support\Events')
 @use('App\Support\Format')
 @use('App\Support\Plan')
-@use('App\Support\RichText')
 @extends('layouts.app')
 
 @section('title', 'Plán akcí')
@@ -84,7 +83,7 @@
                             <input type="text" name="events[0][patron]" maxlength="255" value="{{ $formEvent['patron'] ?? '' }}">
                         </label>
                     </div>
-                    <div class="event-summary"><span>Shrnutí</span>{!! RichText::renderRichEditor((string) ($formEvent['notes'] ?? ''), 'notes', 'events[0][notes]') !!}</div>
+                    <div class="event-summary"><span>Shrnutí</span><x-rich-editor :notes="(string) ($formEvent['notes'] ?? '')" field="notes" name="events[0][notes]" /></div>
                     <button class="button" type="submit">{{ $formEvent['id'] ? 'Uložit změny' : 'Přidat do plánu' }}</button>
                     @if ($formEvent['id'])<a class="button secondary" href="{{ route('plan.index', ['season' => $season]) }}">Zrušit</a>@endif
                 </form>
@@ -112,7 +111,7 @@
                                 <span class="plan-date">{{ Events::eventWhen($event) }}</span>
                                 <div>
                                     <strong>{{ $event['name'] }}</strong>{!! $event['patron'] !== '' ? ' · garant: '.e($event['patron']) : '' !!}
-                                    <div class="plan-notes">{!! RichText::renderNotes((string) $event['notes']) !!}</div>
+                                    <div class="plan-notes"><x-rich-notes :notes="(string) $event['notes']" /></div>
                                 </div>
                                 @if ($canEdit)
                                     <span class="plan-actions">

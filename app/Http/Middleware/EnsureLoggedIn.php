@@ -14,7 +14,10 @@ class EnsureLoggedIn
         if (! Access::user()) {
             session()->flash('flash', ['message' => 'Pro vstup se nejdřív přihlaste.', 'type' => 'error']);
 
-            return redirect()->route('home');
+            // po přihlášení se vrátíme na požadovanou stránku (např. adresu z QR kódu na štítku)
+            $returnToPage = $request->isMethod('GET') && ! $request->routeIs('portal');
+
+            return redirect()->route('home', $returnToPage ? ['next' => $request->getRequestUri()] : []);
         }
 
         return $next($request);

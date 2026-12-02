@@ -51,11 +51,11 @@
         </section>
 
         <div class="tt-wrap">
-            {!! $timetables !!}
+            @include('schedule._timetables', ['editable' => $canEdit])
         </div>
 
         @if ($canEdit)
-            {!! $dialog !!}
+            @include('schedule._dialog')
         @endif
     @endunless
 </main>

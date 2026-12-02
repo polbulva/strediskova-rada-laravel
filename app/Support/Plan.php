@@ -61,30 +61,10 @@ class Plan
         return $days;
     }
 
-    public static function isValidSeason(string $season): bool
-    {
-        return (bool) preg_match('~^(\d{4})/(\d{4})$~', $season, $m) && (int) $m[2] === (int) $m[1] + 1;
-    }
-
-    /**
-     * Hranice sezóny (září–srpen) nebo kalendářního roku: [od, do].
-     *
-     * @return array{0: string, 1: string}
-     */
-    public static function seasonRange(string $season): array
-    {
-        $start = (int) substr($season, 0, 4);
-        if (strlen($season) === 4) {
-            return [$start.'-01-01', $start.'-12-31'];
-        }
-
-        return [$start.'-09-01', ($start + 1).'-08-31'];
-    }
-
     /** @return list<array<string, mixed>> */
     public static function loadPlanEvents(string $season): array
     {
-        [$from, $to] = self::seasonRange($season);
+        [$from, $to] = Format::seasonRange($season);
 
         return DB::table('events')->whereBetween('event_date', [$from, $to])
             ->orderBy('event_date')->orderBy('event_time')->orderBy('id')
@@ -94,7 +74,7 @@ class Plan
     /** @return list<array<string, mixed>> */
     public static function loadSchoolBreaks(string $season): array
     {
-        [$from, $to] = self::seasonRange($season);
+        [$from, $to] = Format::seasonRange($season);
 
         return DB::table('school_breaks')->where('date_to', '>=', $from)->where('date_from', '<=', $to)
             ->orderBy('date_from')->get()->map(fn ($row) => (array) $row)->all();
@@ -149,7 +129,7 @@ class Plan
      */
     public static function buildPlanTimeline(string $season, array $events, array $breaks): array
     {
-        [$from, $to] = self::seasonRange($season);
+        [$from, $to] = Format::seasonRange($season);
         $start = (int) substr($season, 0, 4);
         $entries = [];
         foreach ($events as $event) {

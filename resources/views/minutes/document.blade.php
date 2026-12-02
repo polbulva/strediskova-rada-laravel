@@ -1,12 +1,8 @@
 @php
-    use App\Support\Events;
-    use App\Support\Format;
+        use App\Support\Format;
     use App\Support\Logo;
     use App\Support\Minutes;
-    use App\Support\RichText;
-    use App\Support\Schedule;
-    use App\Support\Trips;
-
+            
     $pdfMode = $pdfMode ?? false;
     $numbered = Minutes::numberedItems($meeting['items']);
     $chapters = count(array_filter($numbered, static fn (array $item): bool => (int) $item['level'] === 1));
@@ -47,18 +43,18 @@
         @else
             <h4>{{ $item['label'] }} {{ $item['title'] }}</h4>
         @endif
-        {!! RichText::renderNotes($item['notes']) !!}
+        <x-rich-notes :notes="$item['notes']" />
         @php($type = $item['item_type'] ?? '')
         @if ($type !== '' && empty($shownTypes[$type]))
             @php($shownTypes[$type] = true)
             @if ($type === 'timetable')
-                {!! Schedule::renderSeasonTimetables($meeting['season'], $pdfMode) !!}
+                @include('schedule._season', ['season' => $meeting['season'], 'forPdf' => $pdfMode, 'editable' => false])
             @elseif ($type === 'trips')
-                {!! Trips::renderTripTables($meeting['trips'] ?? []) !!}
+                @include('minutes._trip-tables', ['trips' => $meeting['trips'] ?? []])
             @elseif ($type === 'past')
-                {!! Events::renderPastEventsTable($meeting['events_past']) !!}
+                @include('minutes._event-blocks', ['events' => $meeting['events_past'], 'summaryField' => 'evaluation', 'empty' => 'Žádné proběhlé akce k vyhodnocení.'])
             @elseif ($type === 'upcoming')
-                {!! Events::renderUpcomingEventsTable($meeting['events_upcoming']) !!}
+                @include('minutes._event-blocks', ['events' => $meeting['events_upcoming'], 'summaryField' => 'notes', 'empty' => 'Žádné chystané akce.'])
             @endif
         @endif
     </section>
@@ -67,7 +63,7 @@
 @if (empty($shownTypes['trips']) && ! empty($meeting['trips']))
     <section class="doc-item level-1">
         <h3>Výpravy</h3>
-        {!! Trips::renderTripTables($meeting['trips']) !!}
+        @include('minutes._trip-tables', ['trips' => $meeting['trips']])
     </section>
 @endif
 

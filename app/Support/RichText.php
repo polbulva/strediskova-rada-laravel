@@ -169,31 +169,23 @@ class RichText
         return self::isRichNotes($notes) ? substr($notes, strlen(self::NOTES_MARKER)) : Minutes::renderPlainNotes($notes);
     }
 
-    public static function renderNotes(?string $notes): string
+    /**
+     * Tlačítka editoru poznámek (komponenta x-rich-editor): příkaz, ikona Material Symbols nebo text, popisek.
+     *
+     * @var array<int, array{0: string, 1: string, 2: string}>
+     */
+    public const TOOLBAR = [
+        ['bold', 'format_bold', 'Tučně'], ['italic', 'format_italic', 'Kurzíva'], ['underline', 'format_underlined', 'Podtržení'],
+        ['ul', 'format_list_bulleted', 'Odrážky'], ['ol', 'format_list_numbered', 'Číslovaný seznam'], ['outdent', 'format_indent_decrease', 'Předsádit'], ['indent', 'format_indent_increase', 'Odsadit (podbod)'],
+        ['link', 'link', 'Odkaz'], ['table', 'table_chart', 'Vložit tabulku'], ['image', 'image', 'Vložit obrázek'],
+        ['row+', '+ř', 'Přidat řádek tabulky'], ['col+', '+s', 'Přidat sloupec tabulky'],
+        ['row-', '−ř', 'Smazat řádek tabulky'], ['col-', '−s', 'Smazat sloupec tabulky'],
+        ['clear', 'format_clear', 'Vymazat formátování'],
+    ];
+
+    /** Popisek tlačítka je název ikony (malá písmena a podtržítka), nebo krátký text. */
+    public static function isIconName(string $label): bool
     {
-        $inner = self::notesInnerHtml($notes);
-
-        return $inner !== '' && self::isRichNotes($notes) ? '<div class="rich">'.$inner.'</div>' : $inner;
-    }
-
-    public static function renderRichEditor(?string $notes, string $field = 'notes', string $name = ''): string
-    {
-        $buttons = [
-            ['bold', 'format_bold', 'Tučně'], ['italic', 'format_italic', 'Kurzíva'], ['underline', 'format_underlined', 'Podtržení'],
-            ['ul', 'format_list_bulleted', 'Odrážky'], ['ol', 'format_list_numbered', 'Číslovaný seznam'], ['outdent', 'format_indent_decrease', 'Předsádit'], ['indent', 'format_indent_increase', 'Odsadit (podbod)'],
-            ['link', 'link', 'Odkaz'], ['table', 'table_chart', 'Vložit tabulku'], ['image', 'image', 'Vložit obrázek'],
-            ['row+', '+ř', 'Přidat řádek tabulky'], ['col+', '+s', 'Přidat sloupec tabulky'],
-            ['row-', '−ř', 'Smazat řádek tabulky'], ['col-', '−s', 'Smazat sloupec tabulky'],
-            ['clear', 'format_clear', 'Vymazat formátování'],
-        ];
-        $bar = '';
-        foreach ($buttons as [$command, $label, $title]) {
-            $bar .= '<button type="button" data-rte-cmd="'.$command.'" title="'.e($title).'">'.(preg_match('~^[a-z_]+$~', $label) ? icon($label) : e($label)).'</button>';
-        }
-
-        return '<div class="rte" data-rte><div class="rte-bar">'.$bar.'</div>'
-            .'<div class="rte-area" contenteditable="true" data-placeholder="Poznámky – lze použít odrážky, tabulky i obrázky">'.self::notesInnerHtml($notes).'</div>'
-            .'<input type="hidden" data-field="'.e($field).'"'.($name !== '' ? ' name="'.e($name).'"' : '').' value="'.e((string) $notes).'">'
-            .'<input type="file" accept="image/*" hidden data-rte-file></div>';
+        return (bool) preg_match('~^[a-z_]+$~', $label);
     }
 }

@@ -210,56 +210,6 @@ class Minutes
         return $result;
     }
 
-    /**
-     * @param  array<string, mixed>  $item
-     * @param  array{trips: array, units: array, groups: array}|null  $tripContext
-     */
-    public static function renderItemRow(string $index, array $item, ?array $tripContext = null, ?string $timetableHtml = null, string $extraHtml = ''): string
-    {
-        $level = (int) ($item['level'] ?? 1);
-        $carry = ! empty($item['carry_over']) ? ' checked' : '';
-        $badge = ! empty($item['carried'])
-            ? '<span class="badge">Převzato z minulé rady</span>'
-            : '';
-
-        return '<div class="item-row" data-level="'.$level.'">'
-            .'<div class="item-head">'
-            .'<button type="button" class="collapse-toggle" data-action="toggle" title="Sbalit / rozbalit podbody">'.icon('expand_more').'<span class="collapse-count"></span></button>'
-            .'<input type="hidden" data-field="level" value="'.$level.'">'
-            .'<input type="hidden" data-field="type" value="'.e(RichText::itemTypeOrEmpty($item['item_type'] ?? '')).'">'
-            .'<input type="text" data-field="title" name="items['.e($index).'][title]" maxlength="255" placeholder="Název bodu" value="'.e($item['title'] ?? '').'">'
-            .'<div class="item-actions">'
-            .'<button type="button" data-action="up" title="Posunout nahoru (i s podbody)">'.icon('arrow_upward').'</button>'
-            .'<button type="button" data-action="down" title="Posunout dolů (i s podbody)">'.icon('arrow_downward').'</button>'
-            .'<button type="button" data-action="outdent" title="Zrušit odsazení (bod)">'.icon('format_indent_decrease').'</button>'
-            .'<button type="button" data-action="indent" title="Odsadit (podbod)">'.icon('format_indent_increase').'</button>'
-            .'<button type="button" data-action="remove" title="Odebrat">'.icon('close').'</button>'
-            .'</div></div>'
-            .RichText::renderRichEditor($item['notes'] ?? '')
-            .($tripContext ? '<div class="item-trips"><strong>Výpravy</strong>'.Trips::renderTripsEditor($tripContext['trips'], $tripContext['units'], $tripContext['groups']).'</div>' : '')
-            .$extraHtml
-            .($timetableHtml !== null ? '<details class="form-timetable" open><summary>Rozpis schůzek družin</summary>'.$timetableHtml.'</details>' : '')
-            .'<div class="item-foot"><label class="check"><input type="checkbox" data-field="carry" name="items['.e($index).'][carry]" value="1"'.$carry.'> Řešit na další radě</label>'.$badge.'</div>'
-            .'</div>';
-    }
-
-    /**
-     * @param  array<string, mixed>  $resolution
-     */
-    public static function renderResolutionRow(string $index, array $resolution): string
-    {
-        $field = static fn (string $name): string => e(isset($resolution[$name]) ? (string) $resolution[$name] : '');
-
-        return '<div class="resolution-row">'
-            .'<textarea data-field="text" name="resolutions['.e($index).'][text]" rows="2" placeholder="Znění usnesení">'.$field('text').'</textarea>'
-            .'<div class="votes">'
-            .'<label>Pro <input type="number" min="0" data-field="for" name="resolutions['.e($index).'][for]" value="'.$field('for').'"></label>'
-            .'<label>Proti <input type="number" min="0" data-field="against" name="resolutions['.e($index).'][against]" value="'.$field('against').'"></label>'
-            .'<label>Zdržel se <input type="number" min="0" data-field="abstain" name="resolutions['.e($index).'][abstain]" value="'.$field('abstain').'"></label>'
-            .'<button type="button" data-action="remove" title="Odebrat">'.icon('close').'</button>'
-            .'</div></div>';
-    }
-
     public static function validSignature(string $value): ?string
     {
         return strlen($value) < 300000 && preg_match('~^data:image/png;base64,[A-Za-z0-9+/=]+$~', $value) ? $value : null;

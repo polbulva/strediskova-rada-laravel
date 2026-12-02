@@ -7,21 +7,24 @@ use App\Support\Access;
 use App\Support\AppSettings;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Throwable;
 
 class LandingController extends Controller
 {
-    public function __invoke(): View|RedirectResponse
+    public function __invoke(Request $request): View|RedirectResponse
     {
+        $next = LoginController::safeReturnPath($request->query('next'));
         if (Access::user()) {
-            return redirect()->route('portal');
+            return $next !== null ? redirect($next) : redirect()->route('portal');
         }
 
         $loginUrl = null;
         $loginProblem = '';
         try {
             if (Skautis::configured()) {
-                $loginUrl = Skautis::client()->loginUrl(route('login'));
+                // skautIS vrací přihlášení POSTem z jiné domény, kdy prohlížeč neposílá cookie session; cíl proto nese návratová adresa
+                $loginUrl = Skautis::client()->loginUrl(route('login', $next !== null ? ['next' => $next] : []));
             } else {
                 $loginProblem = 'Přihlášení přes skautIS zatím není nastaveno (chybí ID aplikace nebo PHP rozšíření SOAP).';
             }
@@ -36,6 +39,7 @@ class LandingController extends Controller
             'loginProblem' => $loginProblem,
             'demoEnabled' => $demoEnabled,
             'demoRoles' => $demoEnabled ? Access::demoRoleOptions() : [],
+            'next' => $next,
         ]);
     }
 }

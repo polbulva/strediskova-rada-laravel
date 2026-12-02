@@ -43,7 +43,7 @@ class Access
             ],
             'schedule' => [
                 'title' => 'Rozpis schůzek',
-                'description' => 'Přehled schůzek družin v klubovnách během sezóny (jen ke čtení).',
+                'description' => 'Přehled schůzek družin v klubovnách během sezóny.',
                 'icon' => 'calendar_month',
                 'route' => 'schedule.index',
                 'policy' => 'all',
@@ -70,6 +70,28 @@ class Access
                 'route' => 'plan.index',
                 'policy' => 'roles',
                 'tile' => false,
+            ],
+            'inventory' => [
+                'title' => 'Inventář',
+                'description' => 'Seznam inventáře střediska.',
+                'icon' => 'inventory_2',
+                'route' => 'inventory.index',
+                'policy' => 'roles',
+            ],
+            'inventory_edit' => [
+                'title' => 'Úprava inventáře',
+                'description' => 'Přidávání, úprava a vyřazování položek inventáře.',
+                'icon' => 'edit',
+                'route' => 'inventory.index',
+                'policy' => 'roles',
+                'tile' => false,
+            ],
+            'stocktaking' => [
+                'title' => 'Inventarizace',
+                'description' => 'Inventarizace skenováním štítků v mobilu: kontrola, že věci existují a jsou na správném místě, a jejich přesun.',
+                'icon' => 'qr_code_scanner',
+                'route' => 'stocktaking.index',
+                'policy' => 'roles',
             ],
             'admin' => [
                 'title' => 'Administrace',
@@ -192,7 +214,7 @@ class Access
     }
 
     /**
-     * @return array<int, object{role_key: string, label: string, last_seen_at: string}>
+     * @return array<int, object{role_key: string, label: string, last_seen_at: string, hidden: int|bool}>
      */
     public static function knownRoles(): array
     {

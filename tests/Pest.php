@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Access;
 use App\Support\AppSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -17,7 +18,10 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
-    ->beforeEach(fn () => AppSettings::flush())
+    ->beforeEach(function (): void {
+        AppSettings::flush();
+        Access::flushCache();
+    })
     ->in('Feature');
 
 /*

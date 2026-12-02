@@ -9,7 +9,6 @@ use App\Support\AppSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
-use Throwable;
 
 class LoginController extends Controller
 {
@@ -21,17 +20,9 @@ class LoginController extends Controller
             $identity = Skautis::identity($login);
             $user = $identity + ['type' => 'skautis', 'token' => $login['token']];
 
-            try {
-                foreach ($user['roles'] ?: [$user] as $knownRole) {
-                    Access::rememberRole($knownRole['role_key'], $knownRole['role_name']);
-                }
-            } catch (Throwable) {
-                // evidence rolí je jen pomůcka pro administraci
-            }
-
             $this->loginUser($request, $user);
 
-            return redirect()->route('portal');
+            return $this->afterLogin($request);
         } catch (RuntimeException $exception) {
             return $this->failed('Přihlášení přes skautIS se nezdařilo. '.$exception->getMessage());
         }
@@ -50,7 +41,25 @@ class LoginController extends Controller
         }
         $this->loginUser($request, Access::demoUser($role, $options));
 
-        return redirect()->route('portal');
+        return $this->afterLogin($request);
+    }
+
+    /** Cesta, kam se po přihlášení vrátit; jen adresa v této aplikaci (začíná jedním lomítkem). */
+    public static function safeReturnPath(mixed $path): ?string
+    {
+        $path = is_string($path) ? trim($path) : '';
+        if ($path === '' || ! str_starts_with($path, '/') || str_starts_with($path, '//') || str_contains($path, '\\') || preg_match('/[\x00-\x1F]/', $path)) {
+            return null;
+        }
+
+        return $path;
+    }
+
+    private function afterLogin(Request $request): RedirectResponse
+    {
+        $next = self::safeReturnPath($request->query('next', $request->input('next')));
+
+        return $next !== null ? redirect($next) : redirect()->route('portal');
     }
 
     public function logout(Request $request): RedirectResponse
@@ -80,11 +89,6 @@ class LoginController extends Controller
                 'unit_name' => $choice['unit_name'],
                 'unit_number' => $choice['unit_number'],
             ]));
-            try {
-                Access::rememberRole($choice['role_key'], $choice['role_name']);
-            } catch (Throwable) {
-                // evidence rolí je jen pomůcka pro administraci
-            }
         }
 
         // akce dané rolí nemusí být dostupné, proto se vždy vracíme na rozcestník
@@ -93,7 +97,7 @@ class LoginController extends Controller
 
     private function failed(string $message): RedirectResponse
     {
-        return redirect()->route('home')->with('flash', ['message' => $message, 'type' => 'error']);
+        return redirect()->route('home')->withFlash($message, 'error');
     }
 
     /**

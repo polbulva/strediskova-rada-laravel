@@ -1,6 +1,8 @@
 <?php
 
 use App\Support\Access;
+use App\Support\Format;
+use App\Support\Lookups;
 use App\Support\Schedule;
 use Illuminate\Support\Facades\DB;
 
@@ -123,21 +125,21 @@ it('saves lookups with ordering, deletion and parents', function () {
     $room = clubroomId();
     $otherRoom = (int) DB::table('lookups')->where('type', 'clubroom')->where('id', '!=', $room)->value('id');
 
-    Schedule::saveLookups('clubroom', [$room => ['label' => '  Nová  '], $otherRoom => ['label' => 'x', 'delete' => '1']], ['Třetí', '']);
-    $labels = array_column(Schedule::loadLookups('clubroom'), 'label');
+    Lookups::save('clubroom', [$room => ['label' => '  Nová  '], $otherRoom => ['label' => 'x', 'delete' => '1']], ['Třetí', '']);
+    $labels = array_column(Lookups::load('clubroom'), 'label');
     expect($labels)->toBe(['Nová', 'Třetí']);
 
-    Schedule::saveLookups('unit', [], ['Oddíl'], [$room]);
-    expect(Schedule::loadLookups('unit')[0]['parent_id'])->toBe($room);
+    Lookups::save('unit', [], ['Oddíl'], [$room]);
+    expect(Lookups::load('unit')[0]['parent_id'])->toBe($room);
 
-    Schedule::saveLookups('clubroom', [$room => ['delete' => '1']], []);
-    expect(Schedule::loadLookups('unit')[0]['parent_id'])->toBeNull();
+    Lookups::save('clubroom', [$room => ['delete' => '1']], []);
+    expect(Lookups::load('unit')[0]['parent_id'])->toBeNull();
 });
 
 it('computes and validates seasons', function () {
     expect(Schedule::previousSeason('2026/2027'))->toBe('2025/2026')
-        ->and(Schedule::isValidSeason('2026/2027'))->toBeTrue()
-        ->and(Schedule::isValidSeason('2026/2028'))->toBeFalse()
-        ->and(Schedule::isValidSeason('abc'))->toBeFalse()
+        ->and(Format::isValidSeason('2026/2027'))->toBeTrue()
+        ->and(Format::isValidSeason('2026/2028'))->toBeFalse()
+        ->and(Format::isValidSeason('abc'))->toBeFalse()
         ->and(Schedule::scheduleSeasons('2026/2027'))->toBe(['2027/2028', '2026/2027']);
 });

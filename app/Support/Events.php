@@ -286,57 +286,6 @@ class Events
         return $text;
     }
 
-    public static function renderEventRow(string $index, array $event): string
-    {
-        $v = static fn (string $key): string => e((string) ($event[$key] ?? ''));
-        $time = ! empty($event['event_time']) ? e(substr((string) $event['event_time'], 0, 5)) : '';
-
-        return '<div class="event-row">'
-            .'<input type="hidden" data-field="id" name="events['.e($index).'][id]" value="'.$v('id').'">'
-            .'<div class="event-grid">'
-            .'<label>Název akce <input type="text" data-field="name" name="events['.e($index).'][name]" maxlength="255" value="'.$v('name').'"></label>'
-            .'<label>Termín <input type="date" data-field="date" name="events['.e($index).'][date]" value="'.$v('event_date').'"></label>'
-            .'<label>Čas (nepovinně) <input type="time" data-field="time" name="events['.e($index).'][time]" value="'.$time.'"></label>'
-            .'<label>Konec (nepovinně) <input type="date" data-field="end_date" name="events['.e($index).'][end_date]" value="'.$v('end_date').'"></label>'
-            .'<label>Čas konce (nepovinně) <input type="time" data-field="end_time" name="events['.e($index).'][end_time]" value="'.(! empty($event['end_time']) ? e(substr((string) $event['end_time'], 0, 5)) : '').'"></label>'
-            .'<label>Garant <input type="text" data-field="patron" name="events['.e($index).'][patron]" maxlength="255" value="'.$v('patron').'"></label>'
-            .'</div>'
-            .'<div class="event-summary"><span>Shrnutí</span>'.RichText::renderRichEditor((string) ($event['notes'] ?? ''), 'notes', 'events['.$index.'][notes]').'</div>'
-            .'<button type="button" class="event-remove" data-action="remove" title="Odebrat akci">'.icon('close').'</button>'
-            .'</div>';
-    }
-
-    public static function renderPastEventRow(string $index, array $event): string
-    {
-        $v = static fn (string $key): string => e((string) ($event[$key] ?? ''));
-        $time = ! empty($event['event_time']) ? e(substr((string) $event['event_time'], 0, 5)) : '';
-        $name = static fn (string $field): string => 'name="past['.e($index).']['.$field.']" data-field="'.$field.'"';
-
-        return '<div class="event-row past">'
-            .'<input type="hidden" '.$name('id').' value="'.$v('id').'">'
-            .'<div class="event-grid">'
-            .'<label>Název akce <input type="text" '.$name('name').' maxlength="255" value="'.$v('name').'"></label>'
-            .'<label>Termín <input type="date" '.$name('date').' value="'.$v('event_date').'"></label>'
-            .'<label>Čas (nepovinně) <input type="time" '.$name('time').' value="'.$time.'"></label>'
-            .'<label>Garant <input type="text" '.$name('patron').' maxlength="255" value="'.$v('patron').'"></label>'
-            .'</div>'
-            .'<div class="event-summary"><span>Shrnutí / vyhodnocení</span>'.RichText::renderRichEditor((string) ($event['evaluation'] ?? ''), 'evaluation', 'past['.$index.'][evaluation]').'</div>'
-            .'<button type="button" class="event-remove" data-action="remove" title="Odebrat akci">'.icon('close').'</button>'
-            .'</div>';
-    }
-
-    public static function renderPastEventsEditor(array $events): string
-    {
-        $rows = '';
-        foreach (array_values($events) as $index => $event) {
-            $rows .= self::renderPastEventRow((string) $index, $event);
-        }
-
-        return '<div class="events-editor"><p class="muted">Akce, které se konaly od minulé rady. Po uložení se v dalších zápisech už nezobrazí.</p>'
-            .'<div id="past" data-name="past">'.$rows.'</div>'
-            .'<button class="button secondary" type="button" data-add="past">+ Přidat proběhlou akci</button></div>';
-    }
-
     /** Budoucí akce z plánu (od data zápisu), které ještě nejsou v seznamu chystaných akcí. */
     public static function loadPickableEvents(string $date, array $excludeIds): array
     {
@@ -345,54 +294,5 @@ class Events
             ->get()->map(fn ($row) => (array) $row)->all();
 
         return array_values(array_filter($events, static fn (array $e): bool => ! isset($exclude[(int) $e['id']])));
-    }
-
-    public static function renderUpcomingEventsEditor(array $events, array $loadedIds, array $pickable = []): string
-    {
-        $rows = '';
-        foreach (array_values($events) as $index => $event) {
-            $rows .= self::renderEventRow((string) $index, $event);
-        }
-        $picker = '';
-        if ($pickable) {
-            $options = '<option value="">– vyberte akci z plánu –</option>';
-            $templates = '';
-            foreach ($pickable as $event) {
-                $options .= '<option value="'.(int) $event['id'].'">'.e(Format::date($event['event_date']).' – '.$event['name']).'</option>';
-                $templates .= '<template data-pick-template="'.(int) $event['id'].'">'.self::renderEventRow('__INDEX__', $event).'</template>';
-            }
-            $picker = '<div class="event-picker"><label>Přidat akci z plánu <select data-pick-select>'.$options.'</select></label>'
-                .'<button class="button secondary" type="button" data-pick-add>+ Vložit vybranou akci</button>'.$templates.'</div>';
-        }
-
-        return '<div class="events-editor"><input type="hidden" name="events_loaded" value="'.e(implode(',', $loadedIds)).'">'
-            .'<div id="events" data-name="events">'.$rows.'</div>'
-            .'<button class="button secondary" type="button" data-add="events">+ Přidat novou chystanou akci</button>'.$picker.'</div>';
-    }
-
-    public static function renderEventBlocks(array $events, string $summaryField, string $empty): string
-    {
-        if (! $events) {
-            return '<p class="muted">'.e($empty).'</p>';
-        }
-        $html = '';
-        foreach ($events as $event) {
-            $when = self::eventWhen($event, true);
-            $html .= '<div class="doc-event"><p class="doc-event-head"><strong>'.e($event['name']).'</strong> – '.e($when)
-                .($event['patron'] !== '' ? ' · garant: '.e($event['patron']) : '').'</p>'
-                .RichText::renderNotes((string) ($event[$summaryField] ?? '')).'</div>';
-        }
-
-        return $html;
-    }
-
-    public static function renderUpcomingEventsTable(array $events): string
-    {
-        return self::renderEventBlocks($events, 'notes', 'Žádné chystané akce.');
-    }
-
-    public static function renderPastEventsTable(array $events): string
-    {
-        return self::renderEventBlocks($events, 'evaluation', 'Žádné proběhlé akce k vyhodnocení.');
     }
 }

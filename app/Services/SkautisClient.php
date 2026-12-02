@@ -74,7 +74,13 @@ class SkautisClient
             $arguments += ['ID_Application' => $this->appId, 'ID_Login' => $token];
             $result = $this->client($service)->__soapCall($method, [[lcfirst($method).'Input' => $arguments]]);
         } catch (Throwable $exception) {
-            throw new RuntimeException('Volání skautISu selhalo: '.$exception->getMessage(), 0, $exception);
+            $sent = $arguments;
+            if (isset($sent['ID_Login'])) {
+                $sent['ID_Login'] = substr((string) $sent['ID_Login'], 0, 8).'…';
+            }
+            $detail = $service.'/'.$method.' '.json_encode($sent, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+            throw new RuntimeException('Volání skautISu selhalo: '.$exception->getMessage().' [odesláno: '.$detail.']', 0, $exception);
         }
 
         return $this->parse($method, $result);

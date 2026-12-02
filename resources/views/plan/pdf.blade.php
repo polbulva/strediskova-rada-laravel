@@ -1,7 +1,6 @@
 @use('App\Support\Events')
 @use('App\Support\Format')
 @use('App\Support\Plan')
-@use('App\Support\RichText')
 @if ($logo)<img class="doc-logo" src="{{ $logo }}" alt="">@endif
 <h2 class="doc-title">Plán akcí {{ $season }}</h2>
 @if ($simple)
@@ -33,7 +32,7 @@
                 @php($event = $entry['event'])
                 <tr>
                     <td>{{ Events::eventWhen($event) }}</td>
-                    <td><strong>{{ $event['name'] }}</strong>{!! $withNotes ? RichText::renderNotes((string) $event['notes']) : '' !!}</td>
+                    <td><strong>{{ $event['name'] }}</strong>@if ($withNotes)<x-rich-notes :notes="(string) $event['notes']" />@endif</td>
                     <td>{{ $event['patron'] }}</td>
                 </tr>
             @elseif ($entry['kind'] === 'holiday')

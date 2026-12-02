@@ -7,9 +7,11 @@ use App\Services\Skautis;
 use App\Support\Access;
 use App\Support\AppSettings;
 use App\Support\Events;
+use App\Support\InventoryLocations;
 use App\Support\Logo;
+use App\Support\Lookups;
+use App\Support\Members;
 use App\Support\RichText;
-use App\Support\Schedule;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +21,7 @@ use Throwable;
 
 class AdminController extends Controller
 {
-    public const TABS = ['permissions', 'lookups', 'agenda', 'connections'];
+    public const TABS = ['permissions', 'lookups', 'agenda', 'members', 'connections'];
 
     public const MAX_ITEM_LEVEL = 5;
 
@@ -30,27 +32,48 @@ class AdminController extends Controller
 
         try {
             if ($tab === 'permissions') {
-                $known = [];
+                $allKnown = [];
                 foreach (Access::knownRoles() as $role) {
-                    $known[$role->role_key] = ['role_key' => $role->role_key, 'label' => (string) $role->label];
+                    $allKnown[$role->role_key] = ['role_key' => $role->role_key, 'label' => (string) $role->label, 'hidden' => (bool) $role->hidden];
                 }
+                // skryté role se nenabízejí, role s přiděleným přístupem ale zůstává vidět, aby se uložením neodebrala
+                $known = array_filter($allKnown, static fn (array $role): bool => ! $role['hidden']);
                 $settings = [];
                 foreach (Access::modules() as $key => $module) {
                     $settings[$key] = Access::policy($key);
                     foreach ($settings[$key]['roles'] as $roleKey) {
-                        $known[$roleKey] ??= ['role_key' => $roleKey, 'label' => ''];
+                        $known[$roleKey] ??= $allKnown[$roleKey] ?? ['role_key' => $roleKey, 'label' => '', 'hidden' => false];
                     }
                 }
-                $data += ['known' => $known, 'settings' => $settings, 'currentUser' => Access::user()];
+                $data += [
+                    'known' => $known,
+                    'allKnown' => $allKnown,
+                    'settings' => $settings,
+                    'currentUser' => Access::user(),
+                    'unitTypes' => Members::UNIT_TYPES,
+                ];
+            } elseif ($tab === 'members') {
+                $roleOptions = [];
+                foreach (Access::knownRoles() as $role) {
+                    $roleOptions[(string) $role->role_key] = trim((string) $role->label) ?: (string) $role->role_key;
+                }
+                asort($roleOptions);
+                $data += [
+                    'councilMembers' => Members::loadCouncilMembers(),
+                    'selectedRoles' => Members::councilRoleNames(),
+                    'roleOptions' => $roleOptions,
+                    'unitFunctions' => Members::loadUnitFunctions(),
+                    'unitTypes' => Members::UNIT_TYPES,
+                ];
             } elseif ($tab === 'lookups') {
                 $lookupData = [];
-                foreach (Schedule::lookupTypes() as $type => $label) {
-                    $lookupData[$type] = Schedule::loadLookups($type);
+                foreach (Lookups::types() as $type => $label) {
+                    $lookupData[$type] = Lookups::load($type);
                 }
                 $data += [
                     'lookupData' => $lookupData,
-                    'lookupTypes' => Schedule::lookupTypes(),
-                    'parentTypes' => Schedule::lookupParentTypes(),
+                    'lookupTypes' => Lookups::types(),
+                    'parentTypes' => Lookups::parentTypes(),
                 ];
             } elseif ($tab === 'agenda') {
                 $data['agendaRows'] = DB::table('agenda_template')
@@ -109,6 +132,90 @@ class AdminController extends Controller
         Access::flushCache();
 
         return self::back('permissions', 'Oprávnění byla uložena.');
+    }
+
+    /** Načte katalog rolí ze skautISu podle vybraných typů jednotek. */
+    public function syncRoles(Request $request): RedirectResponse
+    {
+        $returnTab = $request->input('return_tab') === 'members' ? 'members' : 'permissions';
+        $types = array_values(array_intersect(array_keys(Members::UNIT_TYPES), array_map('strval', (array) $request->input('unit_types', []))));
+        if (! $types) {
+            return self::back($returnTab, 'Vyberte alespoň jeden typ jednotky.', false);
+        }
+        try {
+            $count = Members::syncCatalogRoles(Access::user(), $types);
+        } catch (RuntimeException $exception) {
+            return self::back($returnTab, 'Role se nepodařilo načíst. '.$exception->getMessage(), false);
+        } catch (Throwable) {
+            return self::back($returnTab, 'Role se nepodařilo uložit. Zkontrolujte databázi.', false);
+        }
+
+        return self::back($returnTab, 'Načteno rolí ze skautISu: '.$count.'.');
+    }
+
+    /** Uloží role, které se v seznamech rolí nemají zobrazovat. */
+    public function saveRoleFilter(Request $request): RedirectResponse
+    {
+        $hiddenKeys = array_values(array_unique(array_filter(
+            array_map('strval', (array) $request->input('hidden_roles', [])),
+            static fn (string $role): bool => $role !== '' && mb_strlen($role) <= 100
+        )));
+        try {
+            DB::transaction(function () use ($hiddenKeys): void {
+                DB::table('known_roles')->update(['hidden' => false]);
+                DB::table('known_roles')->whereIn('role_key', $hiddenKeys)->update(['hidden' => true]);
+            });
+        } catch (Throwable) {
+            return self::back('permissions', 'Filtr rolí se nepodařilo uložit. Zkontrolujte, že je databáze připravena podle database/migrations.', false);
+        }
+
+        return self::back('permissions', 'Filtr rolí byl uložen.');
+    }
+
+    public function saveCouncilRoles(Request $request): RedirectResponse
+    {
+        try {
+            $this->storeCouncilRoles($request);
+        } catch (Throwable) {
+            return self::back('members', 'Výběr rolí se nepodařilo uložit.', false);
+        }
+
+        return self::back('members', 'Výběr rolí byl uložen.');
+    }
+
+    /** Uloží výběr rolí a načte podle něj členy rady ze skautISu. */
+    public function syncMembers(Request $request): RedirectResponse
+    {
+        try {
+            $this->storeCouncilRoles($request);
+            $result = Members::syncCouncilMembers(Access::user());
+        } catch (RuntimeException $exception) {
+            return self::back('members', 'Členy se nepodařilo načíst. '.$exception->getMessage(), false);
+        } catch (Throwable) {
+            return self::back('members', 'Členy se nepodařilo uložit. Zkontrolujte, že je databáze připravena podle database/migrations.', false);
+        }
+
+        $note = $result['rows'] > $result['members']
+            ? ' (ze '.$result['rows'].' záznamů rolí; stejná osoba s více záznamy se počítá jednou)'
+            : '';
+        $warning = $result['fallback'] !== ''
+            ? ' Pozor: UserRoleALLUnit se nepodařilo zavolat, použita záložní cesta (UserAll + UserRoleAll), která může vrátit méně lidí. Důvod: '.$result['fallback']
+            : '';
+
+        return self::back('members', 'Načteno členů střediskové rady: '.$result['members'].$note.'.'.$warning, $warning === '');
+    }
+
+    public function syncFunctions(): RedirectResponse
+    {
+        try {
+            $count = Members::syncUnitFunctions(Access::user());
+        } catch (RuntimeException $exception) {
+            return self::back('members', 'Funkce se nepodařilo načíst. '.$exception->getMessage(), false);
+        } catch (Throwable) {
+            return self::back('members', 'Funkce se nepodařilo uložit. Zkontrolujte, že je databáze připravena podle database/migrations.', false);
+        }
+
+        return self::back('members', 'Načteno obsazení funkcí: '.$count.'.');
     }
 
     public function saveSettings(Request $request): RedirectResponse
@@ -183,14 +290,15 @@ class AdminController extends Controller
     public function saveLookups(Request $request): RedirectResponse
     {
         try {
-            foreach (Schedule::lookupTypes() as $type => $label) {
-                Schedule::saveLookups(
+            foreach (Lookups::types() as $type => $label) {
+                Lookups::save(
                     $type,
                     (array) $request->input("lookups.$type", []),
                     (array) $request->input("new.$type", []),
                     (array) $request->input("newparent.$type", [])
                 );
             }
+            InventoryLocations::ensureCodes();
         } catch (Throwable) {
             return self::back('lookups', 'Číselníky se nepodařilo uložit. Zkontrolujte, že jsou spuštěny všechny skripty z database/migrations.', false);
         }
@@ -226,6 +334,15 @@ class AdminController extends Controller
         return self::back('connections', 'Logo bylo odstraněno.');
     }
 
+    /** Uloží role zaškrtnuté v seznamu a další názvy rolí zapsané ručně (jeden na řádek). */
+    private function storeCouncilRoles(Request $request): void
+    {
+        Members::saveCouncilRoleNames(array_merge(
+            (array) $request->input('council_roles', []),
+            preg_split('/[\r\n,;]+/', (string) $request->input('extra_council_roles', '')) ?: []
+        ));
+    }
+
     /**
      * @return array<int, string>
      */
@@ -252,6 +369,6 @@ class AdminController extends Controller
     private static function back(string $tab, string $message, bool $success = true): RedirectResponse
     {
         return redirect()->route('admin.index', ['tab' => $tab])
-            ->with('flash', ['message' => $message, 'type' => $success ? 'success' : 'error']);
+            ->withFlash($message, $success ? 'success' : 'error');
     }
 }

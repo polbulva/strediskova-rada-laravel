@@ -32,6 +32,7 @@
                 <p class="muted">Jen pro vývoj a testování, dokud není skautIS připojen. Vyberte, za jakou roli se chcete vydávat – tak si vyzkoušíte i omezení přístupu.</p>
                 <form method="post" action="{{ route('login.demo') }}">
                     @csrf
+                    @if ($next)<input type="hidden" name="next" value="{{ $next }}">@endif
                     <label>Role
                         <select name="role">
                             @foreach ($demoRoles as $key => $label)

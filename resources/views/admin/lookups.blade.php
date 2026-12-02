@@ -1,4 +1,4 @@
-@php($parentLabels = ['unit' => 'Oddíl', 'clubroom' => 'Klubovna'])
+@php($parentLabels = ['unit' => 'Oddíl', 'clubroom' => 'Klubovna', 'warehouse' => 'Nadřazené místo'])
 <form method="post" action="{{ route('admin.lookups.save') }}" class="admin-form">
     @csrf
     @foreach ($lookupTypes as $type => $typeLabel)
